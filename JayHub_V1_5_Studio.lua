@@ -1,4 +1,4 @@
--- Jay Hub V1.5: Studio-only movement prototype; install as a LocalScript in StarterPlayerScripts
+-- Jay Hub V1.5.1: Studio-only movement prototype; install as a LocalScript in StarterPlayerScripts
 local function start()
 local RunService=game:GetService('RunService')
 if not RunService:IsStudio() then warn('Jay Hub movement test requires Roblox Studio'); return end
@@ -20,7 +20,7 @@ local function button(parent,label,size,pos)
  local b=make('TextButton',parent,{Text=label,Size=size,Position=pos,BackgroundColor3=purple,TextColor3=white,TextScaled=true,Font=Enum.Font.GothamBold})
  make('UICorner',b); make('UITextSizeConstraint',b,{MaxTextSize=22,MinTextSize=10}); return b
 end
-local title=make('TextLabel',panel,{Text='JAY HUB V1.5 | STUDIO',Size=UDim2.fromScale(.8,.12),BackgroundTransparency=1,TextColor3=white,TextScaled=true,Font=Enum.Font.GothamBold})
+local title=make('TextLabel',panel,{Text='JAY HUB V1.5.1 | STUDIO',Size=UDim2.fromScale(.8,.12),BackgroundTransparency=1,TextColor3=white,TextScaled=true,Font=Enum.Font.GothamBold})
 make('UITextSizeConstraint',title,{MaxTextSize=24})
 local hide=button(panel,'Minimize',UDim2.fromScale(.19,.1),UDim2.fromScale(.8,.01))
 local reopen=button(gui,'Jay Hub',UDim2.fromScale(.2,.1),UDim2.fromScale(.4,.04)); reopen.Visible=false
@@ -46,6 +46,8 @@ local categories={
 local state={}; local values={}
 local player=Players.LocalPlayer
 local humanoid, baseline
+local alive=true
+local generation=0
 local collisions={}
 local connections={}
 local function restoreCollision()
@@ -53,21 +55,26 @@ local function restoreCollision()
  table.clear(collisions)
 end
 local function apply()
- if not humanoid or not baseline then return end
+ if not state['Noclip'] then restoreCollision() end
+ if not humanoid or not humanoid.Parent or not baseline then return end
  humanoid.WalkSpeed=baseline.speed*(1+(values['Speed strength'] or 0)/100)
  humanoid.JumpPower=baseline.power*(1+(values['Jump strength'] or 0)/100)
  humanoid.JumpHeight=baseline.height*(1+(values['Jump strength'] or 0)/100)
- if not state['Noclip'] then restoreCollision() end
 end
 local function bindCharacter(character)
  restoreCollision()
- humanoid=character:WaitForChild('Humanoid',10)
- if not humanoid then baseline=nil; return end
+ generation+=1
+ local ticket=generation
+ humanoid=nil; baseline=nil
+ local nextHumanoid=character:WaitForChild('Humanoid',10)
+ if not alive or ticket~=generation or player.Character~=character then return end
+ humanoid=nextHumanoid
+ if not humanoid then return end
  baseline={speed=humanoid.WalkSpeed,power=humanoid.JumpPower,height=humanoid.JumpHeight}
  apply()
 end
-if player.Character then bindCharacter(player.Character) end
 table.insert(connections,player.CharacterAdded:Connect(bindCharacter))
+if player.Character then task.spawn(bindCharacter,player.Character) end
 table.insert(connections,UIS.JumpRequest:Connect(function()
  if state['Infinite jump'] and humanoid and humanoid.Health>0 then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end
 end))
@@ -82,6 +89,7 @@ table.insert(connections,RunService.Stepped:Connect(function()
  end
 end))
 gui.Destroying:Connect(function()
+ alive=false; generation+=1
  for _,c in ipairs(connections) do c:Disconnect() end
  state={}; values={}; apply(); restoreCollision()
 end)
@@ -95,16 +103,16 @@ local function show(cat)
    local label=make('TextLabel',row,{Size=UDim2.fromScale(1,.4),TextColor3=white,BackgroundTransparency=1,TextScaled=true})
    local bar=make('TextButton',row,{Position=UDim2.fromScale(.03,.5),Size=UDim2.fromScale(.94,.35),Text='',BackgroundColor3=Color3.fromRGB(65,55,80)})
    local fill=make('Frame',bar,{BackgroundColor3=purple,BorderSizePixel=0})
-   local function update(v) values[name]=math.clamp(v,0,100); fill.Size=UDim2.fromScale(values[name]/100,1); label.Text=name..': +'..values[name]..'%'; apply() end
+   local function update(v) values[name]=math.clamp(v,0,100); fill.Size=UDim2.fromScale(values[name]/100,1); label.Text=name..': '..(name=='Cash reserve' and '' or '+')..values[name]..'%'; if name~='Cash reserve' then apply() end end
    update(values[name] or 0)
-   bar.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 then update(math.round(100*(i.Position.X-bar.AbsolutePosition.X)/bar.AbsoluteSize.X)) end end)
+   bar.InputBegan:Connect(function(i) if (i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1) and bar.AbsoluteSize.X>0 then update(math.round(100*(i.Position.X-bar.AbsolutePosition.X)/bar.AbsoluteSize.X)) end end)
   elseif name=='Reset movement' then
    local b=button(body,name,UDim2.new(1,-10,0,44),UDim2.new())
    b.Activated:Connect(function() state['Infinite jump']=false; state['Noclip']=false; values['Speed strength']=0; values['Jump strength']=0; apply(); show(cat) end)
   else
    local b=button(body,'',UDim2.new(1,-10,0,44),UDim2.new())
    local function refresh() b.Text=name..(state[name] and ' : ON' or ' : OFF'); b.BackgroundColor3=state[name] and purple or Color3.fromRGB(65,55,80) end
-   refresh(); b.Activated:Connect(function() state[name]=not state[name]; apply(); refresh() end)
+   refresh(); b.Activated:Connect(function() state[name]=not state[name]; if cat[1]=='Player Mods' then apply() end; refresh() end)
   end
  end
 end
@@ -115,7 +123,7 @@ return gui
 end
 local ok, err = pcall(start)
 if ok then
- print("Jay Hub V1.5: Studio initialization finished")
+ print("Jay Hub V1.5.1: Studio initialization finished")
 else
  warn("Jay Hub initialization failed: " .. tostring(err))
 end
